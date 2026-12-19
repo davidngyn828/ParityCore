@@ -1,0 +1,32 @@
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: parity
+      POSTGRES_PASSWORD: parity
+      POSTGRES_DB: parity
+    ports: ["5432:5432"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U parity -d parity"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+  redis:
+    image: redis:7
+    ports: ["6379:6379"]
+  dev:
+    build:
+      context: .
+      dockerfile: Dockerfile.dev
+    working_dir: /app
+    volumes:
+      - .:/app
+      - gomod:/go/pkg/mod
+    environment:
+      PARITY_TEST_DSN: postgres://parity:parity@postgres:5432/postgres?sslmode=disable
+      PARITY_DSN: postgres://parity:parity@postgres:5432/parity?sslmode=disable
+    depends_on:
+      postgres:
+        condition: service_healthy
+volumes:
+  gomod:
