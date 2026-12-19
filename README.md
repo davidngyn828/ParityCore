@@ -14,3 +14,6 @@ make test      # run all tests against real PostgreSQL 16
 make psql      # open a psql shell
 make down
 ```
+
+Run the outbox relay + saga worker against mock rails: `make migrate && make worker`.
+`make race` runs the suite under the race detector.

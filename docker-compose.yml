@@ -28,5 +28,20 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+  outbox-worker:
+    profiles: ["workers"]
+    build:
+      context: .
+      dockerfile: Dockerfile.dev
+    working_dir: /app
+    command: go run ./cmd/outbox-worker
+    volumes:
+      - .:/app
+      - gomod:/go/pkg/mod
+    environment:
+      PARITY_DSN: postgres://parity:parity@postgres:5432/parity?sslmode=disable
+    depends_on:
+      postgres:
+        condition: service_healthy
 volumes:
   gomod:

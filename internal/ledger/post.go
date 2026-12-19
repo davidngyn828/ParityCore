@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 )
 
 var maxAmount = new(big.Int).Sub(new(big.Int).Exp(big.NewInt(10), big.NewInt(38), nil), big.NewInt(1))
@@ -30,13 +31,29 @@ func (s *Service) Post(ctx context.Context, t Transfer) (Result, error) {
 	if err := validate(t); err != nil {
 		return Result{}, err
 	}
-	hash := hashTransfer(t)
-
 	tx, err := s.pool.Begin(ctx) // READ COMMITTED + explicit row locks
 	if err != nil {
 		return Result{}, err
 	}
 	defer tx.Rollback(ctx) //nolint:errcheck
+	res, err := s.PostTx(ctx, tx, t)
+	if err != nil {
+		return Result{}, err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return Result{}, err
+	}
+	return res, nil
+}
+
+// PostTx is Post inside a caller-owned READ COMMITTED transaction, so that a
+// posting can commit atomically with other writes (e.g. a saga and its outbox
+// event). The caller commits or rolls back.
+func (s *Service) PostTx(ctx context.Context, tx pgx.Tx, t Transfer) (Result, error) {
+	if err := validate(t); err != nil {
+		return Result{}, err
+	}
+	hash := hashTransfer(t)
 
 	// 1. Claim the idempotency key. A concurrent claimant blocks here until the
 	// first transaction finishes, then sees its committed row.
@@ -147,9 +164,6 @@ func (s *Service) Post(ctx context.Context, t Transfer) (Result, error) {
 	body, _ := json.Marshal(map[string]string{"entry_id": entryID.String()})
 	if _, err := tx.Exec(ctx, `UPDATE api_idempotency SET response_status = 201, response_body = $2 WHERE key = $1`,
 		t.IdempotencyKey, body); err != nil {
-		return Result{}, err
-	}
-	if err := tx.Commit(ctx); err != nil {
 		return Result{}, err
 	}
 	return Result{EntryID: entryID}, nil

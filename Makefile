@@ -1,4 +1,4 @@
-.PHONY: up down migrate test psql tidy
+.PHONY: up down migrate test psql tidy worker race
 
 up:
 	docker compose up -d postgres redis
@@ -17,3 +17,9 @@ test:
 
 psql:
 	docker compose exec postgres psql -U parity -d parity
+
+worker:
+	docker compose --profile workers up outbox-worker
+
+race:
+	docker compose run --rm dev go test ./... -race -count=1
