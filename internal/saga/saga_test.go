@@ -349,3 +349,23 @@ func TestNoDatabaseLockHeldDuringRailCall(t *testing.T) {
 		t.Fatalf("probed=%v: a row was locked during the rail call: %v", probed, probeErr)
 	}
 }
+
+func TestRequestPayoutRefusedWhenCircuitOpen(t *testing.T) {
+	e := newEnv(t, rails.MockOptions{})
+	ctx := context.Background()
+	if _, err := e.pool.Exec(ctx, `INSERT INTO circuit_breakers (corridor, open, reason) VALUES ('fiat', true, 'test')`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.request("p1", 1000); !errors.Is(err, saga.ErrCircuitOpen) {
+		t.Fatalf("want ErrCircuitOpen, got %v", err)
+	}
+	if e.bal(e.avail) != 10_000 || e.count(`SELECT count(*) FROM sagas`) != 0 {
+		t.Fatal("refused payout must leave nothing behind")
+	}
+	if _, err := e.pool.Exec(ctx, `UPDATE circuit_breakers SET open=false WHERE corridor='fiat'`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.request("p1", 1000); err != nil {
+		t.Fatalf("closed breaker must allow payouts: %v", err)
+	}
+}

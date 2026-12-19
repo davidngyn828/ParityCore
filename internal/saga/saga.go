@@ -34,6 +34,9 @@ const (
 // ErrStateConflict: the saga already reached the opposite terminal state.
 var ErrStateConflict = errors.New("saga: already in the opposite terminal state")
 
+// ErrCircuitOpen: the corridor's circuit breaker is open; payouts are frozen.
+var ErrCircuitOpen = errors.New("saga: corridor circuit breaker is open")
+
 type PayoutRequest struct {
 	IdempotencyKey string
 	Available      uuid.UUID // user wallet, AVAILABLE sub-account
@@ -73,6 +76,14 @@ func (o *Orchestrator) RequestPayout(ctx context.Context, r PayoutRequest) (uuid
 		return uuid.Nil, err
 	}
 	defer tx.Rollback(ctx) //nolint:errcheck
+
+	var open bool
+	if err := tx.QueryRow(ctx, `SELECT COALESCE((SELECT open FROM circuit_breakers WHERE corridor = $1), false)`, r.Rail).Scan(&open); err != nil {
+		return uuid.Nil, err
+	}
+	if open {
+		return uuid.Nil, fmt.Errorf("%w: %s", ErrCircuitOpen, r.Rail)
+	}
 
 	asset, err := sharedAsset(ctx, tx, r.Available, r.Locked, r.Treasury)
 	if err != nil {

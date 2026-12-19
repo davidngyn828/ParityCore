@@ -1,4 +1,4 @@
-.PHONY: up down migrate test psql tidy worker race
+.PHONY: up down migrate test psql tidy worker race serve report recon
 
 up:
 	docker compose up -d postgres redis
@@ -23,3 +23,12 @@ worker:
 
 race:
 	docker compose run --rm dev go test ./... -race -count=1
+
+serve:
+	docker compose --profile workers up parity-api
+
+recon:
+	docker compose --profile workers up recon-engine
+
+report:
+	docker compose run --rm dev go run ./cmd/parity-api report
